@@ -40,16 +40,32 @@ keyboard
 
 ### 2. Clone Repository
 ```bash
-git clone https://github.com/[your-username]/xinput-recorder.git
-cd xinput-recorder
+git clone https://github.com/[your-username]/xinput-recorder-tool.git
+cd xinput-recorder-tool
 ```
 
-### 3. Install Python Dependencies
+### 3. Install Python
+
+Ensure Python 3.8+ is installed. Download from https://www.python.org/downloads/
+
+Verify installation:
+```bash
+python --version
+```
+
+### 4. Install Python Dependencies
+
+From the repo directory:
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Run
+This installs:
+- `eel` - GUI framework
+- `vgamepad` - Virtual controller integration
+- `keyboard` - Global hotkey support
+
+### 5. Run
 ```bash
 python main.py
 ```
