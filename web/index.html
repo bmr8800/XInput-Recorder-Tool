@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tactical Input Engine - Telemetry Console</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script type="text/javascript" src="/eel.js"></script>
+    <style>
+  :root {
+    --primary-solid: #8eb8be;
+    --primary-glow: rgba(142, 184, 190, 0.35);
+    --accent-glow: rgba(142, 184, 190, 0.05);
+    --panel-bg: rgba(6, 10, 11, 0.95);
+    --camo-pattern-color: rgba(142, 184, 190, 0.05);
+    --parallax-x: 1px;
+    --parallax-y: 1px;
+    --parallax-mid-x: 0px;
+    --parallax-mid-y: 0px;
+}
+body { font-family: 'Space Grotesk', sans-serif; background-color: #010204; color: #f8fafc; overflow-y: visible; overflow-x: hidden;}
+.orbitron { font-family: 'Orbitron', sans-serif; letter-spacing: 0.12em; }
+.monospace { font-family: 'JetBrains Mono', monospace; }
+.topo-bg {
+    background-color: #02040a;
+    background-image: radial-gradient(circle at 50% 50%, rgba(10, 18, 30, 0.85) 0%, #010204 100%);
+    transform: translate(var(--parallax-x), var(--parallax-y)) scale(1.02);
+    transition: transform 0.2s cubic-bezier(0.1, 0.8, 0.2, 1);
+    will-change: transform;
+}
+.tactical-grid {
+    background-size: 40px 40px;
+    background-image: linear-gradient(to right, rgba(255,255,255,0.012) 1px, transparent 1px),
+                      linear-gradient(to bottom, rgba(255,255,255,0.012) 1px, transparent 1px);
+}
+
+/* ---- Midground parallax dot layer ---- */
+.midground-layer {
+    transform: translate(var(--parallax-mid-x), var(--parallax-mid-y)) scale(1.02);
+    transition: transform 0.35s cubic-bezier(0.1, 0.8, 0.2, 1);
+    will-change: transform;
+}
+
+/* ---- Glass panels: bevel lighting + shimmer ---- */
+.glass-panel {
+    background: var(--panel-bg);
+    border: 1px solid rgba(255,255,255,0.07);
+    box-shadow:
+        0 4px 24px rgba(0,0,0,0.8),
+        inset 0 1px 0 rgba(255,255,255,0.09),
+        inset 0 -1px 0 rgba(0,0,0,0.55);
+    position: relative;
+    overflow: hidden;
+}
+.glass-panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 40%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.022) 50%, transparent);
+    transform: translateX(-200%);
+    animation: glass-shimmer 14s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 0;
+}
+@keyframes glass-shimmer {
+    0%           { transform: translateX(-200%); opacity: 0; }
+    4%           { opacity: 1; }
+    42%          { transform: translateX(300%);  opacity: 0.7; }
+    50%, 100%    { transform: translateX(300%);  opacity: 0; }
+}
+
+/* ---- App wrapper shadow ---- */
+#app-wrapper {
+    box-shadow:
+        0 0 80px rgba(0,0,0,0.97),
+        0 0 0 1px rgba(255,255,255,0.055);
+}
+
+/* ---- Header light bloom ---- */
+.header-bloom {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 55%; height: 220%;
+    background: radial-gradient(ellipse at center, var(--primary-glow) 0%, transparent 68%);
+    pointer-events: none;
+    opacity: 0.35;
+}
+
+/* ---- Scanlines ---- */
+.scanlines {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.022) 2px,
+        rgba(0,0,0,0.022) 4px
+    );
+}
+
+/* ---- Vignette ---- */
+.vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 62%, rgba(0,0,0,0.52) 100%);
+}
+
+/* ---- Sonar ping rings ---- */
+@keyframes sonar-ping {
+    0%   { transform: scale(1);   opacity: 0.55; }
+    100% { transform: scale(2.2); opacity: 0; }
+}
+.sonar-ping {
+    position: absolute;
+    inset: -1px;
+    border-radius: 50%;
+    border: 1px solid var(--primary-solid);
+    animation: sonar-ping 2.6s ease-out infinite;
+    pointer-events: none;
+    will-change: transform, opacity;
+    contain: strict;
+}
+.sonar-ping-delay {
+    animation-delay: 1.3s;
+}
+
+@keyframes radar-sweep { to { transform: rotate(360deg); } }
+.radar-sweep-arm {
+    transform-origin: center;
+    animation: radar-sweep 4s linear infinite;
+    will-change: transform;
+    contain: layout style;
+}
+.text-stencil { letter-spacing: 0.18em; text-transform: uppercase; }
+@keyframes masterAlert {
+    0%,100% { border-color: rgba(255,255,255,0.07); }
+    50% { border-color: var(--primary-solid); box-shadow: 0 0 15px var(--primary-glow); }
+}
+.active-alert { animation: masterAlert 1.5s infinite; }
+.rec-active { border-color: #ef4444 !important; box-shadow: 0 0 12px rgba(239,68,68,0.4) !important; }
+.play-active { border-color: var(--primary-solid) !important; box-shadow: 0 0 12px var(--primary-glow) !important; }
+
+/* -----------------------------------------------------------------------
+   Responsive scaling
+   ----------------------------------------------------------------------- */
+
+.left-panel {
+    width: clamp(220px, 22vw, 340px);
+    min-width: 60px;
+    padding: clamp(12px, 1.8vw, 23px);
+}
+
+.header-bar {
+    height: clamp(64px, 8vh, 92px);
+}
+
+#joystick-container {
+    width:  clamp(140px, 16vw, 210px);
+    height: clamp(140px, 16vw, 210px);
+}
+
+.action-btn {
+    height: clamp(44px, 5.5vh, 64px);
+}
+
+.scrap-btn-width {
+    width: clamp(120px, 14vw, 192px);
+}
+
+.right-panel {
+    padding: clamp(14px, 2.2vw, 27px);
+}
+
+.tab-btn {
+    padding-left:  clamp(12px, 2vw, 24px);
+    padding-right: clamp(12px, 2vw, 24px);
+    padding-top:   clamp(8px, 1.2vh, 14px);
+    padding-bottom:clamp(8px, 1.2vh, 14px);
+}
+
+.stats-panel {
+    padding-top:    clamp(14px, 2vh, 23px);
+    padding-bottom: clamp(14px, 2vh, 23px);
+}
+
+.stat-number {
+    font-size: clamp(1.25rem, 2.5vw, 1.875rem);
+}
+
+.tabs-row {
+    margin-bottom: clamp(14px, 2.2vw, 27px);
+}
+
+.tab-content-inner {
+    gap: clamp(14px, 2.2vw, 27px);
+}
+
+.file-list-panel {
+    height: clamp(120px, 18vh, 180px);
+}
+.file-list-scroll {
+    max-height: clamp(90px, 14vh, 140px);
+}
+
+body.responsive-body {
+    padding: clamp(8px, 1vw, 16px);
+}
+
+/* ========== MAIN BROWSER SCROLLBAR – COMPLETELY HIDDEN ========== */
+html::-webkit-scrollbar {
+    display: none;  /* Chrome, Edge, Safari */
+}
+html {
+    scrollbar-width: none;  /* Firefox */
+}
+
+/* ========== GLOBAL CUSTOM SCROLLBAR THEME (for all other elements) ========== */
+
+/* WebKit (Chrome, Edge, Safari) – only apply to elements other than html */
+*:not(html)::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+*:not(html)::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+}
+*:not(html)::-webkit-scrollbar-thumb {
+    background: var(--primary-solid);
+    border-radius: 10px;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+*:not(html):hover::-webkit-scrollbar-thumb {
+    opacity: 1;
+}
+*:not(html)::-webkit-scrollbar-thumb:hover {
+    background: rgba(142, 184, 190, 0.8);
+}
+
+/* Firefox fallback – exclude html */
+*:not(html) {
+    scrollbar-width: thin;
+    scrollbar-color: transparent rgba(255, 255, 255, 0.05);
+}
+*:not(html):hover {
+    scrollbar-color: var(--primary-solid) rgba(255, 255, 255, 0.05);
+}
+/* ===== FLOATING JOYSTICK WIDGET ===== */
+#joystick-panel {
+    position: absolute;
+    z-index: 60;
+    user-select: none;
+    display: none;
+    will-change: left, top, width, height;
+}
+#joystick-drag-handle { cursor: grab; }
+#joystick-drag-handle:active { cursor: grabbing; }
+
+#joystick-container {
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+#joystick-circle-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-height: 0;
+    padding: 0 16px;
+}
+
+#joystick-node {
+    width:  var(--js-node-size, 20px);
+    height: var(--js-node-size, 20px);
+}
+#joystick-node > div {
+    width:  calc(var(--js-node-size, 20px) * 0.4);
+    height: calc(var(--js-node-size, 20px) * 0.4);
+}
+#joystick-glow {
+    width:  var(--js-glow-size, 48px);
+    height: var(--js-glow-size, 48px);
+}
+
+#joystick-zoom-hint {
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+}
+#joystick-panel:hover #joystick-zoom-hint { opacity: 1; }
+
+/* ---- 8-direction resize handles ---- */
+.js-rh {
+    position: absolute;
+    z-index: 20;
+}
+.js-rh:hover { background: rgba(142,184,190,0.12); border-radius: 3px; }
+.js-rh-n  { top:-4px;    left:14px;  right:14px; height:8px;  cursor:ns-resize;   }
+.js-rh-s  { bottom:-4px; left:14px;  right:14px; height:8px;  cursor:ns-resize;   }
+.js-rh-e  { right:-4px;  top:14px;   bottom:14px;width:8px;   cursor:ew-resize;   }
+.js-rh-w  { left:-4px;   top:14px;   bottom:14px;width:8px;   cursor:ew-resize;   }
+.js-rh-ne { top:-5px;    right:-5px; width:14px; height:14px; cursor:nesw-resize; }
+.js-rh-se { bottom:-5px; right:-5px; width:14px; height:14px; cursor:nwse-resize; }
+.js-rh-sw { bottom:-5px; left:-5px;  width:14px; height:14px; cursor:nesw-resize; }
+.js-rh-nw { top:-5px;    left:-5px;  width:14px; height:14px; cursor:nwse-resize; }
+
+/* ===== SVG CONTROLLER OVERLAY ===== */
+.ctrl-svg { width: 100%; max-width: 280px; display: block; margin: 0 auto; overflow: visible; }
+.btn-grp .btn-shape {
+    fill: var(--primary-solid);
+    opacity: 0.13;
+    transition: opacity 0.06s ease, filter 0.06s ease;
+}
+.btn-grp .btn-lbl {
+    fill: rgba(255,255,255,0.35);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 5px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    transition: fill 0.06s ease;
+}
+.btn-grp.pressed .btn-shape {
+    opacity: 0.88;
+    filter: drop-shadow(0 0 3px var(--primary-solid)) drop-shadow(0 0 7px var(--primary-solid));
+}
+.btn-grp.pressed .btn-lbl { fill: rgba(0,0,0,0.85); }
+.trigger-track { fill: rgba(255,255,255,0.07); }
+.trigger-fill  { fill: var(--primary-solid); opacity: 0.7; }
+
+/* ===== FLOATING BUTTON MATRIX WIDGET ===== */
+#button-matrix-panel {
+    position: absolute;
+    z-index: 60;
+    user-select: none;
+    display: none;
+    will-change: left, top, width, height;
+}
+#button-matrix-drag-handle { cursor: grab; }
+#button-matrix-drag-handle:active { cursor: grabbing; }
+#button-matrix-zoom-hint {
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+}
+#button-matrix-panel:hover #button-matrix-zoom-hint { opacity: 1; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between p-4 select-none responsive-body" id="app-body" onmousemove="calculateParallax(event)">
+
+    <!-- Depth overlays -->
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+
+    <div class="absolute inset-0 z-0 topo-bg tactical-grid overflow-hidden">
+        <svg class="absolute inset-0 w-full h-full pointer-events-none opacity-40" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <pattern id="topo" width="350" height="350" patternUnits="userSpaceOnUse">
+                    <path d="M10 80 Q 40 10, 80 80 T 160 80 T 240 80 T 320 80" fill="none" stroke="var(--primary-solid)" stroke-opacity="0.08" stroke-width="1.2"/>
+                    <path d="M20 120 Q 60 40, 100 120 T 180 120 T 260 120 T 340 120" fill="none" stroke="var(--primary-solid)" stroke-opacity="0.04" stroke-width="1" stroke-dasharray="4,4"/>
+                    <path d="M0 200 Q 80 140, 150 200 T 300 200" fill="none" stroke="var(--primary-solid)" stroke-opacity="0.06" stroke-width="1.5"/>
+                </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#topo)"/>
+        </svg>
+        <!-- Midground dot field -->
+        <div class="absolute inset-0 midground-layer pointer-events-none">
+            <svg class="absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <pattern id="dots-mid" width="72" height="72" patternUnits="userSpaceOnUse">
+                        <circle cx="36" cy="36" r="0.9" fill="var(--primary-solid)" opacity="0.18"/>
+                        <circle cx="0"  cy="0"  r="0.6" fill="var(--primary-solid)" opacity="0.09"/>
+                        <circle cx="72" cy="0"  r="0.6" fill="var(--primary-solid)" opacity="0.09"/>
+                        <circle cx="0"  cy="72" r="0.6" fill="var(--primary-solid)" opacity="0.09"/>
+                        <circle cx="72" cy="72" r="0.6" fill="var(--primary-solid)" opacity="0.09"/>
+                        <circle cx="36" cy="0"  r="0.4" fill="var(--primary-solid)" opacity="0.05"/>
+                        <circle cx="0"  cy="36" r="0.4" fill="var(--primary-solid)" opacity="0.05"/>
+                    </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill="url(#dots-mid)"/>
+            </svg>
+        </div>
+    </div>
+
+    <div id="app-wrapper" class="flex-1 border border-white/10 rounded-2xl overflow-visible flex flex-col relative z-10 glass-panel">
+
+        <!-- Header -->
+        <div class="h-[45px] header-bar bg-black/90 border-b border-white/10 px-8 flex items-center justify-between relative z-[99] select-none" style="overflow: visible !important;">
+            <div class="header-bloom"></div>
+            <div class="flex items-center space-x-3">
+                <span class="text-[10px] monospace font-bold text-white/40 tracking-wider"></span>  
+            </div>
+            <!-- Theme Picker Dropdown -->
+            <div class="relative" id="theme-picker-root">
+                <button onclick="toggleThemeMenu()" class="flex items-center space-x-2 bg-black/30 border border-white/10 hover:border-white/25 px-3 py-2 rounded-xl transition shadow-xl group" title="Open theme controls">
+                    <div id="color-preview" class="w-3.5 h-3.5 rounded-full border border-white/20 shadow flex-shrink-0 transition-colors duration-100" style="background-color: #8eb8be;"></div>
+                    <span class="text-[10px] font-bold text-white/50 group-hover:text-white/80 tracking-widest monospace transition">THEME</span>
+                    <span id="theme-chevron" class="text-[8px] text-white/25 group-hover:text-white/50 transition leading-none">▾</span>
+                </button>
+                <div id="theme-menu" class="hidden absolute top-[calc(100%+6px)] right-0 z-50 w-[330px] rounded-xl border border-white/10 shadow-2xl overflow-hidden" style="background: rgba(4,6,10,0.92);">
+                    <!-- HSL Sliders -->
+                    <div class="px-[18px] pt-[18px] pb-[14px] border-b border-white/[0.07]">
+                        <div class="text-[9.5px] font-bold text-white/25 tracking-widest monospace mb-[14px] uppercase">HSL Adjust</div>
+                        <div class="space-y-3">
+                            <div class="flex items-center space-x-[9px]">
+                                <span class="text-[10.5px] font-bold text-white/35 monospace w-3.5 flex-shrink-0">H</span>
+                                <input type="range" id="color-h" min="0" max="360" value="187" class="flex-1 h-[3.5px] rounded-full cursor-pointer" style="accent-color: var(--primary-solid);" oninput="updateThemeFromHSL()">
+                                <span id="hsl-h-val" class="text-[10.5px] monospace text-white/35 w-9 text-right flex-shrink-0">187°</span>
+                            </div>
+                            <div class="flex items-center space-x-[9px]">
+                                <span class="text-[10.5px] font-bold text-white/35 monospace w-3.5 flex-shrink-0">S</span>
+                                <input type="range" id="color-s" min="0" max="100" value="27" class="flex-1 h-[3.5px] rounded-full cursor-pointer" style="accent-color: var(--primary-solid);" oninput="updateThemeFromHSL()">
+                                <span id="hsl-s-val" class="text-[10.5px] monospace text-white/35 w-9 text-right flex-shrink-0">27%</span>
+                            </div>
+                            <div class="flex items-center space-x-[9px]">
+                                <span class="text-[10.5px] font-bold text-white/35 monospace w-3.5 flex-shrink-0">L</span>
+                                <input type="range" id="color-l" min="0" max="100" value="65" class="flex-1 h-[3.5px] rounded-full cursor-pointer" style="accent-color: var(--primary-solid);" oninput="updateThemeFromHSL()">
+                                <span id="hsl-l-val" class="text-[10.5px] monospace text-white/35 w-9 text-right flex-shrink-0">65%</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Hex input -->
+                    <div class="px-[18px] py-[14px] border-b border-white/[0.07] flex items-center space-x-[9px]">
+                        <span class="text-[9.5px] font-bold text-white/25 tracking-widest monospace uppercase flex-shrink-0">Hex</span>
+                        <span class="text-white/20 text-[11.5px] monospace">#</span>
+                        <input type="text" id="hex-input" value="8EB8BE" maxlength="6"
+                            class="flex-1 px-[9px] py-[5px] text-[11.5px] font-mono bg-black/50 border border-white/10 rounded text-white/75 focus:border-white/30 focus:outline-none transition uppercase tracking-widest"
+                            placeholder="8EB8BE" oninput="updateThemeFromHex()">
+                    </div>
+                    <!-- Presets -->
+                    <div class="px-[18px] pt-[14px] pb-[9px] border-b border-white/[0.07]">
+                        <div class="text-[9.5px] font-bold text-white/25 tracking-widest monospace mb-[9px] uppercase">Built-in Presets</div>
+                        <div class="space-y-px">
+                            <button onclick="loadPreset('nvg')" class="w-full text-left px-[9px] py-[7px] text-[10.5px] font-bold text-white/55 hover:text-white hover:bg-white/5 rounded transition monospace flex items-center space-x-[9px]">
+                                <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color:#8eb8be;"></div><span>NVG White Phosphor</span>
+                            </button>
+                            <button onclick="loadPreset('gpnvg')" class="w-full text-left px-[9px] py-[7px] text-[10.5px] font-bold text-white/55 hover:text-white hover:bg-white/5 rounded transition monospace flex items-center space-x-[9px]">
+                                <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color:#64a170;"></div><span>NVG Green Phosphor</span>
+                            </button>
+                            <button onclick="loadPreset('blackout')" class="w-full text-left px-[9px] py-[7px] text-[10.5px] font-bold text-white/55 hover:text-white hover:bg-white/5 rounded transition monospace flex items-center space-x-[9px]">
+                                <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color:#94a3b8;"></div><span>Spectre Shadow Slate</span>
+                            </button>
+                            <button onclick="loadPreset('redtiger')" class="w-full text-left px-[9px] py-[7px] text-[10.5px] font-bold text-white/55 hover:text-white hover:bg-white/5 rounded transition monospace flex items-center space-x-[9px]">
+                                <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color:#b84252;"></div><span>Infrared Crimson</span>
+                            </button>
+                            <button onclick="loadPreset('bluetiger')" class="w-full text-left px-[9px] py-[7px] text-[10.5px] font-bold text-white/55 hover:text-white hover:bg-white/5 rounded transition monospace flex items-center space-x-[9px]">
+                                <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color:#4f7d90;"></div><span>Maritime Sonar Blue</span>
+                            </button>
+                            <button onclick="loadPreset('coyotetan')" class="w-full text-left px-[9px] py-[7px] text-[10.5px] font-bold text-white/55 hover:text-white hover:bg-white/5 rounded transition monospace flex items-center space-x-[9px]">
+                                <div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color:#cba36f;"></div><span>Military FDE Coyote Tan</span>
+                            </button>
+                        </div>
+                    </div>
+                    <!-- Custom Presets -->
+                    <div class="px-[18px] pt-[14px] pb-[14px]">
+                        <div class="text-[9.5px] font-bold text-white/25 tracking-widest monospace mb-[9px] uppercase">Custom Presets</div>
+                        <div id="custom-presets-list" class="space-y-px mb-[14px]"></div>
+                        <div class="flex items-center space-x-[9px]">
+                            <input type="text" id="custom-preset-name" placeholder="Name this theme…" maxlength="32"
+                                class="flex-1 px-[9px] py-[7px] text-[10.5px] monospace bg-black/50 border border-white/10 rounded text-white/65 focus:border-white/30 focus:outline-none transition placeholder-white/20"
+                                onkeydown="if(event.key==='Enter'){event.preventDefault();saveCustomPreset();}">
+                            <button onclick="saveCustomPreset()" class="flex-shrink-0 px-[11px] py-[7px] text-[10.5px] font-bold monospace text-[var(--primary-solid)] border border-[var(--primary-solid)]/30 hover:border-[var(--primary-solid)]/60 hover:bg-white/5 rounded transition whitespace-nowrap">
+                                💾 SAVE
+                            </button>
+                        </div>
+                    </div>
+                    <div class="px-[18px] py-[9px] border-t border-white/[0.07] text-[8px] monospace text-white/15 text-center tracking-widest uppercase">
+                        Theme Engine · HSL
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================
+             FLOATING JOYSTICK WIDGET
+             ================================================================ -->
+        <div id="joystick-panel" class="glass-panel rounded-2xl flex flex-col">
+            <div id="joystick-drag-handle" class="flex justify-between items-center px-4 pt-3 pb-2 border-b border-white/[0.06] flex-shrink-0">
+                <div class="flex items-center space-x-2">
+                    <svg width="8" height="14" viewBox="0 0 8 14" class="opacity-25 flex-shrink-0" fill="currentColor">
+                        <circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/>
+                        <circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/>
+                        <circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/>
+                    </svg>
+                    <span class="text-[10px] monospace font-bold text-white/40 tracking-wider">JOYSTICK</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span id="joystick-zoom-hint" class="text-[8px] monospace text-white/20 tracking-wider">scroll=zoom</span>
+                    <span id="scope-mode-tag" class="text-[9px] border border-white/10 px-2 py-0.5 rounded text-[var(--primary-solid)] font-semibold monospace cursor-pointer hover:bg-white/5 transition" onclick="toggleScopeMode()">LIVE MODE</span>
+                </div>
+            </div>
+            <div id="joystick-circle-wrapper" class="pt-3 pb-1">
+                <div id="joystick-container"
+                     class="bg-black/85 border border-white/15 rounded-full shadow-[inset_0_0_40px_rgba(0,0,0,0.95)]">
+                    <div class="absolute rounded-full border border-white/5 pointer-events-none" style="inset:8%"></div>
+                    <div class="absolute rounded-full border border-white/5 pointer-events-none" style="inset:30%"></div>
+                    <div class="absolute rounded-full border border-white/5 pointer-events-none" style="inset:44%"></div>
+                    <div class="absolute w-full h-px bg-white/10" style="top:50%;transform:translateY(-50%)"></div>
+                    <div class="absolute h-full w-px bg-white/10" style="left:50%;transform:translateX(-50%)"></div>
+                    <span class="absolute top-3 left-3 text-[12px] text-white/25 pointer-events-none leading-none">┏</span>
+                    <span class="absolute top-3 right-3 text-[12px] text-white/25 pointer-events-none leading-none">┓</span>
+                    <span class="absolute bottom-3 left-3 text-[12px] text-white/25 pointer-events-none leading-none">┗</span>
+                    <span class="absolute bottom-3 right-3 text-[12px] text-white/25 pointer-events-none leading-none">┛</span>
+                    <canvas id="scope-trail-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
+                    <div class="absolute inset-0 w-full h-full pointer-events-none opacity-20 radar-sweep-arm z-20">
+                        <div class="w-1/2 h-full bg-gradient-to-r from-transparent to-[var(--primary-solid)]"
+                             style="clip-path: polygon(100% 50%, 0% 0%, 0% 100%);"></div>
+                    </div>
+                    <div id="joystick-glow"
+                         class="absolute rounded-full blur-md -translate-x-1/2 -translate-y-1/2 pointer-events-none z-30"
+                         style="left:50%;top:50%;background-color:var(--primary-glow)"></div>
+                    <div id="joystick-node"
+                         class="absolute rounded-full border border-white flex items-center justify-center -translate-x-1/2 -translate-y-1/2 pointer-events-none z-30 shadow-[0_0_20px_rgba(255,255,255,0.9)]"
+                         style="left:50%;top:50%;background-color:var(--primary-solid)">
+                        <div class="rounded-full bg-black"></div>
+                    </div>
+                </div>
+            </div>
+            <div id="coords-display" class="px-4 pt-2 pb-3 monospace font-semibold text-white/80 text-center flex-shrink-0" style="font-size:11px">
+                LX: <span style="color:var(--primary-solid)">+00000</span> | LY: <span style="color:var(--primary-solid)">+00000</span>
+            </div>
+            <div class="js-rh js-rh-n"  data-dir="n"></div>
+            <div class="js-rh js-rh-ne" data-dir="ne"></div>
+            <div class="js-rh js-rh-e"  data-dir="e"></div>
+            <div class="js-rh js-rh-se" data-dir="se"></div>
+            <div class="js-rh js-rh-s"  data-dir="s"></div>
+            <div class="js-rh js-rh-sw" data-dir="sw"></div>
+            <div class="js-rh js-rh-w"  data-dir="w"></div>
+            <div class="js-rh js-rh-nw" data-dir="nw"></div>
+        </div>
+
+        <!-- ================================================================
+             FLOATING BUTTON MATRIX WIDGET
+             ================================================================ -->
+        <div id="button-matrix-panel" class="glass-panel rounded-2xl flex flex-col">
+            <div id="button-matrix-drag-handle" class="flex justify-between items-center px-4 pt-3 pb-2 border-b border-white/[0.06] flex-shrink-0">
+                <div class="flex items-center space-x-2">
+                    <svg width="8" height="14" viewBox="0 0 8 14" class="opacity-25 flex-shrink-0" fill="currentColor">
+                        <circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/>
+                        <circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/>
+                        <circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/>
+                    </svg>
+                    <span class="text-[10px] monospace font-bold text-white/40 tracking-wider">BUTTON FEEDBACK</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span id="button-matrix-zoom-hint" class="text-[8px] monospace text-white/20 tracking-wider">scroll=zoom</span>
+                    <span class="text-[9px] border border-white/10 px-2 py-0.5 rounded text-[var(--primary-solid)] font-semibold monospace">LIVE</span>
+                </div>
+            </div>
+            <div class="flex-1 flex flex-col p-3 min-h-0">
+                <div class="flex-1 flex items-center justify-center">
+                    <svg id="controller-svg-matrix" viewBox="0 0 165 100" class="w-full h-auto max-w-full max-h-full ctrl-svg" xmlns="http://www.w3.org/2000/svg">
+                        <image href="controller_transparent.png" x="0" y="0" width="165" height="100" opacity="0.90" />
+                        <g class="btn-grp" data-btn="LS"><circle class="btn-shape" cx="45.5" cy="31" r="8"/><text class="btn-lbl" x="45.5" y="31">LS</text></g>
+                        <g class="btn-grp" data-btn="RS"><circle class="btn-shape" cx="103" cy="53" r="8"/><text class="btn-lbl" x="103" y="53">RS</text></g>
+                        <g class="btn-grp" data-btn="D-UP"><rect class="btn-shape" x="60.5" y="43.5" width="7.5" height="7.5" rx="2"/><text class="btn-lbl" x="64.25" y="47.5">↑</text></g>
+                        <g class="btn-grp" data-btn="D-DN"><rect class="btn-shape" x="60.5" y="57.5" width="7.5" height="7.5" rx="2"/><text class="btn-lbl" x="64.25" y="61.5">↓</text></g>
+                        <g class="btn-grp" data-btn="D-LF"><rect class="btn-shape" x="53.5" y="50.75" width="7.5" height="7.5" rx="2"/><text class="btn-lbl" x="57.25" y="54">←</text></g>
+                        <g class="btn-grp" data-btn="D-RT"><rect class="btn-shape" x="68" y="50.75" width="7.5" height="7.5" rx="2"/><text class="btn-lbl" x="71.75" y="54">→</text></g>
+                        <g class="btn-grp" data-btn="Y"><circle class="btn-shape" cx="122" cy="21" r="5.5"/><text class="btn-lbl" x="122" y="21">Y</text></g>
+                        <g class="btn-grp" data-btn="X"><circle class="btn-shape" cx="112" cy="31" r="5.5"/><text class="btn-lbl" x="111.75" y="31">X</text></g>
+                        <g class="btn-grp" data-btn="B"><circle class="btn-shape" cx="132.5" cy="31" r="5.5"/><text class="btn-lbl" x="132.25" y="31">B</text></g>
+                        <g class="btn-grp" data-btn="A"><circle class="btn-shape" cx="122" cy="41" r="5.5"/><text class="btn-lbl" x="122" y="41">A</text></g>
+                        <g class="btn-grp" data-btn="BACK"><circle class="btn-shape" cx="72.8" cy="30.6" r="4"/><text class="btn-lbl" x="72.8" y="30.6" style="font-size:2.5px">VIEW</text></g>
+                        <g class="btn-grp" data-btn="START"><circle class="btn-shape" cx="95" cy="30.6" r="4"/><text class="btn-lbl" x="95" y="30.6" style="font-size:2.5px">MENU</text></g>
+                    </svg>
+                </div>
+                <div class="flex justify-between mt-2 px-1">
+                    <div class="flex items-center space-x-1">
+                        <span class="text-[8px] monospace text-white/25">LT</span>
+                        <div class="w-12 h-1 bg-white/10 rounded-full overflow-hidden">
+                            <div id="lt-bar-matrix" class="h-full rounded-full" style="width:0%;background:var(--primary-solid);transition:width 0.05s linear"></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-1">
+                        <div class="w-12 h-1 bg-white/10 rounded-full overflow-hidden">
+                            <div id="rt-bar-matrix" class="h-full rounded-full" style="width:0%;background:var(--primary-solid);transition:width 0.05s linear"></div>
+                        </div>
+                        <span class="text-[8px] monospace text-white/25">RT</span>
+                    </div>
+                </div>
+            </div>
+            <div class="js-rh js-rh-n"  data-dir="n"></div>
+            <div class="js-rh js-rh-ne" data-dir="ne"></div>
+            <div class="js-rh js-rh-e"  data-dir="e"></div>
+            <div class="js-rh js-rh-se" data-dir="se"></div>
+            <div class="js-rh js-rh-s"  data-dir="s"></div>
+            <div class="js-rh js-rh-sw" data-dir="sw"></div>
+            <div class="js-rh js-rh-w"  data-dir="w"></div>
+            <div class="js-rh js-rh-nw" data-dir="nw"></div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="flex-1 flex overflow-hidden relative z-10">
+
+            <!-- LEFT PANEL (original, now without the button matrix block) -->
+            <div class="w-1 left-panel bg-black/20 flex flex-col space-y-[18px] justify-between relative z-10 select-none">
+                <div class="space-y-[9px]">
+                    <div class="flex items-center justify-between">
+                        <div class="flex flex-col">
+                            <span class="text-[10px] font-bold tracking-widest text-white/50 text-stencil"></span>
+                            <span id="fps-conter" class="text-[9px] monospace text-white/30 font-semibold tracking-wider"></span>
+                        </div>
+                        <div id="status-badge" class="flex items-center space-x-2 bg-black/60 border border-[var(--primary-solid)]/40 rounded px-2.5 py-[4.5px]">
+                            <span class="relative flex items-center justify-center w-2 h-2 flex-shrink-0">
+                                <span class="sonar-ping"></span>
+                                <span class="sonar-ping sonar-ping-delay"></span>
+                                <span id="status-dot" class="relative z-10 w-2 h-2 bg-[var(--primary-solid)] rounded-full shadow-[0_0_8px_var(--primary-solid)]"></span>
+                            </span>
+                            <span id="status-text" class="text-[9px] monospace font-bold text-white tracking-wider">ACTIVE</span>
+                        </div>
+                    </div>
+                    <div class="h-px bg-"></div>
+                </div>
+                <!-- The original button matrix has been removed from here; it's now a floating widget -->
+            </div>
+
+            <!-- RIGHT PANEL -->
+            <div class="flex-1 bg-black/20 right-panel flex flex-col overflow-y-auto relative z-10 min-h-0">
+
+                <!-- Tabs -->
+                <div class="flex border-b border-white/10 mb-[27px] tabs-row space-x-1 select-none">
+                    <button onclick="switchTab('rec-tab')" class="tab-btn active px-6 py-[14px] bg-white/5 border-t-2 border-x border-white/10 font-semibold text-xs tracking-wider rounded-t-lg transition flex items-center space-x-2" id="btn-rec-tab" style="color:var(--primary-solid);border-top-color:var(--primary-solid)">
+                        <span>🎙</span><span class="monospace">RECORDER</span>
+                    </button>
+                    <button onclick="switchTab('play-tab')" class="tab-btn px-6 py-[14px] text-[#8093ad] font-semibold text-xs tracking-wider rounded-t-lg hover:text-white hover:bg-white/5 transition flex items-center space-x-2" id="btn-play-tab">
+                        <span>🎮</span><span class="monospace">PLAYBACK</span>
+                    </button>
+                    <button onclick="switchTab('console-tab')" class="tab-btn px-6 py-[14px] text-[#8093ad] font-semibold text-xs tracking-wider rounded-t-lg hover:text-white hover:bg-white/5 transition flex items-center space-x-2" id="btn-console-tab">
+                        <span>🖥</span><span class="monospace">CONSOLE</span>
+                    </button>
+                </div>
+
+                <div class="flex-1 flex flex-col justify-between">
+
+                    <!-- TAB: RECORDER -->
+                    <div id="rec-tab" class="tab-content space-y-[27px]">
+                        <h2 class="text-xl font-bold text-white tracking-tight flex items-center space-x-2 text-stencil">
+                            <span class="w-1.5 h-4 bg-[var(--primary-solid)] rounded-sm"></span>
+                            <span>CONTROLLER INPUT RECORDER</span>
+                        </h2>
+                        <div class="grid grid-cols-3 gap-4 bg-black/60 border border-white/10 rounded-xl px-5 stats-panel py-[23px] shadow-lg select-none relative overflow-hidden">
+                            <div class="absolute top-2 left-2 text-[6px] text-white/20">┏</div>
+                            <div class="absolute top-2 right-2 text-[6px] text-white/20">┓</div>
+                            <div class="absolute bottom-2 left-2 text-[6px] text-white/20">┗</div>
+                            <div class="absolute bottom-2 right-2 text-[6px] text-white/20">┛</div>
+                            <div class="space-y-[4.5px]">
+                                <span class="text-[9px] font-bold text-[#64748b] tracking-wider block">RECORDED TIME</span>
+                                <span class="text-3xl stat-number font-bold text-white monospace" id="rec-time">00:00.00</span>
+                            </div>
+                            <div class="space-y-[4.5px] border-l border-white/10 pl-5">
+                                <span class="text-[9px] font-bold text-[#64748b] tracking-wider block">TOTAL SAMPLES</span>
+                                <span class="text-3xl stat-number font-bold text-[var(--primary-solid)] monospace" id="rec-samples">0</span>
+                            </div>
+                            <div class="space-y-[4.5px] border-l border-white/10 pl-5">
+                                <span class="text-[9px] font-bold text-[#64748b] tracking-wider block">ESTIMATED SIZE</span>
+                                <span class="text-3xl stat-number font-bold text-[var(--primary-solid)] monospace" id="rec-size">0.0 KB</span>
+                            </div>
+                        </div>
+                        <div class="flex space-x-4">
+                            <button id="record-btn" onclick="toggleRecording()" class="action-btn flex-1 h-[64px] bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl text-xs font-bold tracking-wider text-white hover:border-white/20 transition flex items-center justify-center space-x-2.5 cursor-pointer shadow-lg active:scale-[0.99]">
+                                <span class="text-red-500 text-lg">⏺</span><span id="record-btn-text" class="text-stencil">START RECORDING (KP1)</span>
+                            </button>
+                            <button id="scrap-btn" onclick="scrapRecording()" class="scrap-btn-width action-btn w-48 h-[64px] bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 rounded-xl text-xs font-bold tracking-wider text-white hover:text-white transition flex items-center justify-center space-x-2 cursor-pointer shadow-lg active:scale-[0.99]">
+                                <span class="text-lg">🗑</span><span id="scrap-btn-text" class="text-stencil">SCRAP (KP2)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TAB: PLAYBACK -->
+                    <div id="play-tab" class="tab-content hidden space-y-[27px]">
+                        <!-- ... playback tab content unchanged ... -->
+                        <h2 class="text-xl font-bold text-white tracking-tight flex items-center space-x-2 text-stencil">
+                            <span class="w-1.5 h-4 bg-[var(--primary-solid)] rounded-sm"></span>
+                            <span>PLAYBACK INTERFACE</span>
+                        </h2>
+                        <div class="grid grid-cols-3 gap-4 bg-black/60 border border-white/10 rounded-xl px-5 stats-panel py-[23px] shadow-lg select-none relative overflow-hidden">
+                            <div class="absolute top-2 left-2 text-[6px] text-white/20">┏</div>
+                            <div class="absolute top-2 right-2 text-[6px] text-white/20">┓</div>
+                            <div class="absolute bottom-2 left-2 text-[6px] text-white/20">┗</div>
+                            <div class="absolute bottom-2 right-2 text-[6px] text-white/20">┛</div>
+                            <div class="space-y-[4.5px]">
+                                <span class="text-[9px] font-bold text-[#64748b] tracking-wider block">ACTIVE FILE</span>
+                                <span class="text-base font-bold text-white truncate block monospace" id="prop-name">None</span>
+                            </div>
+                            <div class="space-y-[4.5px] border-l border-white/10 pl-5">
+                                <span class="text-[9px] font-bold text-[#64748b] tracking-wider block">SAMPLES COUNT</span>
+                                <span class="text-3xl stat-number font-bold text-[var(--primary-solid)] monospace" id="prop-samples">0</span>
+                            </div>
+                            <div class="space-y-[4.5px] border-l border-white/10 pl-5">
+                                <span class="text-[9px] font-bold text-[#64748b] tracking-wider block">DURATION</span>
+                                <span class="text-3xl stat-number font-bold text-[var(--primary-solid)] monospace" id="prop-duration">0.00s</span>
+                            </div>
+                        </div>
+                        <div class="glass-panel rounded-xl px-5 py-[23px]">
+                            <div class="grid grid-cols-12 gap-6">
+                                <div class="col-span-6 file-list-panel flex flex-col h-[370px]">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <span class="text-[11.25px] text-white/30 hover:text-white monospace transition ml-1">RECORDINGS FOLDER</span>
+                                        <button onclick="refreshRecordings()" class="text-[10px] text-white/30 hover:text-white monospace transition ml-1">↻ REFRESH</button>
+                                    </div>
+                                    <div class="flex-1 overflow-y-auto file-list-scroll space-y-1.5 pr-1 max-h-[360px]" id="file-list-container"></div>
+                                </div>
+                                <div class="col-span-6 flex flex-col items-center justify-center h-[385px]">
+                                    <div class="relative flex items-center justify-center">
+                                        <svg id="play-ring-svg" width="220" height="220" viewBox="0 0 220 220">
+                                            <circle cx="110" cy="110" r="90" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="10"/>
+                                            <circle id="play-ring" cx="110" cy="110" r="90" fill="none"
+                                                stroke="var(--primary-solid)"
+                                                stroke-width="10"
+                                                stroke-linecap="round"
+                                                stroke-dasharray="565.49"
+                                                stroke-dashoffset="565.49"
+                                                transform="rotate(-90 110 110)"
+                                                style="transition: stroke-dashoffset 0.1s linear, filter 0.3s ease; filter: drop-shadow(0 0 6px var(--primary-glow));"/>
+                                            <circle id="play-ring-glow" cx="110" cy="110" r="90" fill="none"
+                                                stroke="var(--primary-solid)"
+                                                stroke-width="4"
+                                                stroke-linecap="round"
+                                                stroke-dasharray="565.49"
+                                                stroke-dashoffset="565.49"
+                                                transform="rotate(-90 110 110)"
+                                                opacity="0.3"
+                                                style="transition: stroke-dashoffset 0.1s linear; filter: blur(4px);"/>
+                                        </svg>
+                                        <div class="absolute flex flex-col items-center justify-center select-none">
+                                            <span id="play-progress-text" class="text-2xl font-bold text-[var(--primary-solid)] monospace tracking-wider">IDLE</span>
+                                            <span class="text-[9px] font-bold text-white/20 tracking-widest uppercase monospace mt-1">PLAYBACK</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="glass-panel rounded-xl px-5 py-4 select-none">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-[10px] monospace font-bold text-white/40 tracking-wider">LOOP PLAYBACK</span>
+                                <div id="loop-status-badge" class="items-center space-x-2 bg-black/60 border border-[var(--primary-solid)]/40 rounded px-2.5 py-[4.5px]" style="display:none;">
+                                    <span id="loop-iteration-text" class="text-[9px] monospace font-bold text-[var(--primary-solid)] tracking-wider">LOOP 1/3</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-5">
+                                <div class="flex flex-col space-y-1">
+                                    <span class="text-[9px] monospace text-white/30 tracking-wider">REPEAT COUNT</span>
+                                    <input type="number" id="loop-count" min="1" max="999" value="3"
+                                        class="w-20 px-2 py-1.5 bg-black/60 border border-white/10 rounded text-xs monospace text-white/80 focus:border-white/30 focus:outline-none transition"
+                                        oninput="syncLoopSettings()">
+                                </div>
+                                <div class="flex flex-col space-y-1 items-center">
+                                    <span class="text-[9px] monospace text-white/30 tracking-wider">INFINITE</span>
+                                    <div class="flex items-center justify-center h-[34px]">
+                                        <input type="checkbox" id="loop-infinite"
+                                            class="w-4 h-4 cursor-pointer"
+                                            style="accent-color:var(--primary-solid);"
+                                            onchange="syncLoopSettings()">
+                                    </div>
+                                </div>
+                                <div class="flex flex-col space-y-1">
+                                    <span class="text-[9px] monospace text-white/30 tracking-wider">INTERVAL (MS)</span>
+                                    <input type="number" id="loop-interval" min="0" max="99999" value="1000"
+                                        class="w-28 px-2 py-1.5 bg-black/60 border border-white/10 rounded text-xs monospace text-white/80 focus:border-white/30 focus:outline-none transition"
+                                        oninput="syncLoopSettings()">
+                                </div>
+                                <div class="flex flex-col space-y-1 ml-auto items-end">
+                                    <span class="text-[9px] monospace text-white/30 tracking-wider">HOTKEY</span>
+                                    <span class="text-[10px] border border-white/10 px-2 py-1 rounded text-[var(--primary-solid)] font-semibold monospace">NUM4</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex space-x-4">
+                            <button onclick="browseFile()" class="scrap-btn-width action-btn w-48 h-[64px] bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-bold tracking-wider text-[#94a3b8] hover:text-white transition flex items-center justify-center space-x-2 rounded-xl cursor-pointer">
+                                <span>📁</span><span class="text-stencil">BROWSE...</span>
+                            </button>
+                            <button id="loop-btn" onclick="toggleLoop()" disabled class="action-btn flex-1 h-[64px] bg-white/5 hover:bg-white/10 border border-white/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl text-xs font-bold tracking-wider text-white hover:border-white/20 transition flex items-center justify-center space-x-2 cursor-pointer shadow-lg active:scale-[0.99]">
+                                <span>🔁</span><span id="loop-btn-text" class="text-stencil">START LOOP (NUM4)</span>
+                            </button>
+                            <button id="playback-btn" onclick="togglePlayback()" disabled class="action-btn flex-1 h-[64px] bg-white/5 hover:bg-white/10 border border-white/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl text-xs font-bold tracking-wider text-white hover:border-white/20 transition flex items-center justify-center space-x-2 cursor-pointer shadow-lg active:scale-[0.99]">
+                                <span>▶</span><span id="playback-btn-text" class="text-stencil">START PLAYBACK (KP3)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TAB: CONSOLE -->
+                    <div id="console-tab" class="tab-content hidden flex-1 flex flex-col space-y-[14px]">
+                        <div class="flex justify-between items-center select-none">
+                            <h2 class="text-xl font-bold text-white tracking-tight flex items-center space-x-2 text-stencil">
+                                <span class="w-1.5 h-4 bg-[var(--primary-solid)] rounded-sm"></span>
+                                <span>ACTIVE SYSTEM LOG</span>
+                            </h2>
+                            <button onclick="clearConsoleLogs()" class="px-5 py-2.5 bg-[#0f172a] hover:bg-[#1e293b] border border-white/10 text-[9px] font-bold tracking-wider rounded-lg transition cursor-pointer">
+                                🧹 CLEAR LOG
+                            </button>
+                        </div>
+                        <div id="logs-screen" class="flex-1 min-h-[600px] max-h-[800px] overflow-y-auto bg-black/80 border border-white/5 rounded-xl p-4 monospace text-xs space-y-2 select-text"></div>
+                    </div>
+
+                    <div class="mt-[28px] border-t border-white/5 pt-[18px]"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // -----------------------------------------------------------------------
+        // State
+        // -----------------------------------------------------------------------
+        let isRecording   = false;
+        let isPlaying     = false;
+        let isLooping     = false;
+        let activeFile    = null;
+        let activePollingRate = 250;
+        let scopeMode     = "live";
+
+        let fpsLastTime = performance.now();
+        let fpsFrameCount = 0;
+
+        // -----------------------------------------------------------------------
+        // Eel receiver
+        // -----------------------------------------------------------------------
+        eel.expose(update_display);
+        function update_display(d) {
+            const container = document.getElementById('joystick-container');
+            const rect      = container.getBoundingClientRect();
+            const cx = rect.width  / 2;
+            const cy = rect.height / 2;
+            const r  = rect.width  / 2;
+            const nx = cx + (d.rx / 32768) * r;
+            const ny = cy - (d.ry / 32768) * r;
+            const node = document.getElementById('joystick-node');
+            const glow = document.getElementById('joystick-glow');
+            node.style.left = `${nx}px`;
+            node.style.top  = `${ny}px`;
+            glow.style.left = `${nx}px`;
+            glow.style.top  = `${ny}px`;
+            const sign = v => v >= 0 ? '+' : '';
+            document.getElementById('coords-display').innerHTML =
+                `LX: <span style="color:var(--primary-solid)">${sign(d.lx)}${String(d.lx).padStart(5,'0')}</span> | ` +
+                `LY: <span style="color:var(--primary-solid)">${sign(d.ly)}${String(d.ly).padStart(5,'0')}</span>`;
+            trails.push({ x: nx, y: ny, life: 1.0 });
+            updateButtonHighlights(d.buttons, d.lt, d.rt);
+            const dot  = document.getElementById('status-dot');
+            const text = document.getElementById('status-text');
+            if (d.connected) {
+                dot.className  = "w-2 h-2 rounded-full animate-pulse shadow-[0_0_8px_var(--primary-solid)]";
+                dot.style.backgroundColor = 'var(--primary-solid)';
+                text.innerText = d.recording ? 'CAP_LIVE' : d.playing ? 'STREAMING' : 'ACTIVE';
+                text.style.color = d.recording ? '#ef4444' : '';
+            } else {
+                dot.className  = "w-2 h-2 bg-red-500 rounded-full";
+                dot.style.backgroundColor = '';
+                text.innerText = 'NO CTRL';
+                text.style.color = '#ef4444';
+            }
+            if (d.recording !== isRecording) {
+                isRecording = d.recording;
+                setRecordingUI(isRecording);
+            }
+            if (d.playing !== isPlaying) {
+                isPlaying = d.playing;
+                setPlaybackUI(isPlaying);
+            }
+            if (d.recording && d.samples > 0) {
+                const dur  = d.duration;
+                const mins = Math.floor(dur / 60);
+                const secs = Math.floor(dur % 60);
+                const ms   = Math.floor((dur * 100) % 100);
+                document.getElementById('rec-time').innerText    = `${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}.${String(ms).padStart(2,'0')}`;
+                document.getElementById('rec-samples').innerText = d.samples.toLocaleString();
+                document.getElementById('rec-size').innerText    = `${d.size_kb.toFixed(1)} KB`;
+            }
+        }
+
+        eel.expose(update_playback_status);
+        function update_playback_status(playing, percent, total) {
+            const ring     = document.getElementById('play-ring');
+            const ringGlow = document.getElementById('play-ring-glow');
+            const text     = document.getElementById('play-progress-text');
+            const circumference = 565.49;
+            if (playing) {
+                const pct    = Math.min(Math.max(percent, 0), 100);
+                const offset = circumference - (pct / 100) * circumference;
+                ring.style.strokeDashoffset     = offset;
+                ringGlow.style.strokeDashoffset = offset;
+                text.innerText = `${Math.round(pct)}%`;
+            } else {
+                ring.style.strokeDashoffset     = circumference;
+                ringGlow.style.strokeDashoffset = circumference;
+                text.innerText = 'IDLE';
+            }
+        }
+
+        eel.expose(on_recording_started);
+        function on_recording_started() { isRecording = true; setRecordingUI(true); appendConsoleLog('Active stream logging initialized.', 'info'); }
+        eel.expose(on_recording_saved);
+        function on_recording_saved(filename) { appendConsoleLog(`Capture saved: ${filename}`, 'success'); refreshRecordings(); }
+        eel.expose(on_recording_stopped);
+        function on_recording_stopped(sample_count) { isRecording = false; setRecordingUI(false); appendConsoleLog(`Recording stopped. ${sample_count.toLocaleString()} samples captured.`, 'success'); }
+        eel.expose(on_playback_finished);
+        function on_playback_finished() { isPlaying = false; setPlaybackUI(false); appendConsoleLog('Playback sequence complete.', 'success'); }
+        eel.expose(push_log);
+        function push_log(message, level) { appendConsoleLog(message, level || 'info'); }
+
+        async function toggleRecording() {
+            if (isPlaying) { appendConsoleLog('Cannot record during playback.', 'warning'); return; }
+            if (isRecording) { appendConsoleLog('Stopping recording...', 'info'); await eel.stop_recording()(); }
+            else { appendConsoleLog('Initializing capture stream...', 'info'); const result = await eel.start_recording()(); if (!result.ok) appendConsoleLog(`Recording failed: ${result.error}`, 'error'); }
+        }
+        async function scrapRecording() {
+            const result = await eel.scrap_recording()();
+            if (result.ok) {
+                isRecording = false; setRecordingUI(false);
+                document.getElementById('rec-time').innerText = '00:00.00';
+                document.getElementById('rec-samples').innerText = '0';
+                document.getElementById('rec-size').innerText = '0.0 KB';
+                if (result.scrapped) appendConsoleLog(`Scrapped file: ${result.scrapped}`, 'warning');
+                else appendConsoleLog('Active buffer discarded. No file written.', 'warning');
+                refreshRecordings();
+            } else appendConsoleLog(`Scrap failed: ${result.error}`, 'error');
+        }
+        function setRecordingUI(active) {
+            const btn = document.getElementById('record-btn'), btnText = document.getElementById('record-btn-text'), scrap = document.getElementById('scrap-btn');
+            if (active) { btn.classList.add('rec-active'); btnText.innerText = '⏺ STOP RECORDING (Num1)'; scrap.classList.add('rec-active', 'text-white'); scrap.classList.remove('text-white/50'); }
+            else { btn.classList.remove('rec-active'); btnText.innerText = '⏺ START RECORDING (Num1)'; scrap.classList.remove('rec-active', 'text-white'); scrap.classList.add('text-white/50'); }
+        }
+
+        async function togglePlayback() {
+            if (isRecording) { appendConsoleLog('Cannot play during recording.', 'warning'); return; }
+            if (isPlaying) { appendConsoleLog('Stopping playback...', 'info'); const result = await eel.stop_playback()(); if (result.ok) { isPlaying = false; setPlaybackUI(false); } }
+            else { if (!activeFile) { appendConsoleLog('No recording selected.', 'warning'); return; } appendConsoleLog(`Starting playback: ${activeFile.name}`, 'info'); const result = await eel.start_playback(activeFile.path)(); if (result.ok) { isPlaying = true; setPlaybackUI(true); appendConsoleLog(`Streaming emulated packets...`, 'success'); } else appendConsoleLog(`Playback failed: ${result.error}`, 'error'); }
+        }
+        function setPlaybackUI(active) {
+            if (isLooping) return;
+            const btn = document.getElementById('playback-btn'), btnText = document.getElementById('playback-btn-text');
+            if (active) { btn.classList.add('play-active'); btnText.innerText = '⏹ STOP PLAYBACK (Num3)'; }
+            else { btn.classList.remove('play-active'); btnText.innerText = '▶ START PLAYBACK (Num3)'; if (!isLooping) { const _ring = document.getElementById('play-ring'); const _ringGlow = document.getElementById('play-ring-glow'); if (_ring) _ring.style.strokeDashoffset = '565.49'; if (_ringGlow) _ringGlow.style.strokeDashoffset = '565.49'; document.getElementById('play-progress-text').innerText = 'IDLE'; } }
+        }
+        async function browseFile() {
+            appendConsoleLog('Opening file browser...', 'info');
+            const result = await eel.browse_file()();
+            if (result.ok) { setActiveFile(result); appendConsoleLog(`Loaded: ${result.name}`, 'success'); }
+            else if (result.error !== 'No file selected') appendConsoleLog(`Browse failed: ${result.error}`, 'error');
+        }
+        function setActiveFile(data) {
+            activeFile = data;
+            document.getElementById('prop-name').innerText = data.name;
+            document.getElementById('prop-samples').innerText = (data.samples || 0).toLocaleString();
+            document.getElementById('prop-duration').innerText = `${(data.duration || 0).toFixed(2)}s`;
+            document.getElementById('playback-btn').removeAttribute('disabled');
+            document.getElementById('loop-btn').removeAttribute('disabled');
+            if (data.path) eel.set_active_file(data.path)();
+        }
+
+        // Loop playback
+        async function syncLoopSettings() {
+            const infinite = document.getElementById('loop-infinite').checked;
+            const count = parseInt(document.getElementById('loop-count').value) || 1;
+            const interval = parseInt(document.getElementById('loop-interval').value) || 0;
+            document.getElementById('loop-count').disabled = infinite;
+            await eel.set_loop_settings(count, infinite, interval)();
+        }
+        async function toggleLoop() {
+            if (isRecording) { appendConsoleLog('Cannot loop during recording.', 'warning'); return; }
+            if (isLooping) { await eel.stop_loop_playback()(); }
+            else { if (!activeFile) { appendConsoleLog('Select a recording before starting loop.', 'warning'); return; } if (isPlaying) { appendConsoleLog('Stop current playback before starting loop.', 'warning'); return; } const result = await eel.start_loop_playback(activeFile.path)(); if (!result.ok) appendConsoleLog(`Loop failed: ${result.error}`, 'error'); }
+        }
+        function setLoopUI(active) {
+            const loopBtn = document.getElementById('loop-btn'), loopText = document.getElementById('loop-btn-text'), playBtn = document.getElementById('playback-btn');
+            if (!loopBtn) return;
+            if (active) { loopBtn.classList.add('play-active'); loopText.innerText = '⏹ STOP LOOP (NUM4)'; if (playBtn) playBtn.setAttribute('disabled', ''); }
+            else { loopBtn.classList.remove('play-active'); loopText.innerText = '🔁 START LOOP (NUM4)'; if (playBtn && activeFile) playBtn.removeAttribute('disabled'); }
+        }
+        eel.expose(update_loop_status);
+        function update_loop_status(looping, current, total) {
+            isLooping = looping;
+            const badge = document.getElementById('loop-status-badge'), iterText = document.getElementById('loop-iteration-text'), progText = document.getElementById('play-progress-text');
+            if (looping) { const totalStr = total === -1 ? '∞' : total; badge.style.display = 'flex'; iterText.innerText = `LOOP ${current}/${totalStr}`; progText.innerText = `${current}/${totalStr}`; }
+            else { badge.style.display = 'none'; if (!isPlaying) progText.innerText = 'IDLE'; }
+            setLoopUI(looping);
+        }
+        eel.expose(on_loop_finished);
+        function on_loop_finished() {
+            isLooping = false; setLoopUI(false); appendConsoleLog('Loop sequence complete.', 'success');
+            document.getElementById('play-progress-text').innerText = 'IDLE';
+            const _ring = document.getElementById('play-ring'), _ringGlow = document.getElementById('play-ring-glow');
+            if (_ring) _ring.style.strokeDashoffset = '565.49'; if (_ringGlow) _ringGlow.style.strokeDashoffset = '565.49';
+        }
+
+        async function refreshRecordings() {
+            const result = await eel.get_recordings()();
+            if (!result.ok) return;
+            const container = document.getElementById('file-list-container'); container.innerHTML = '';
+            result.recordings.forEach(rec => {
+                const div = document.createElement('div');
+                div.className = "file-row bg-black/60 border border-white/5 hover:border-white/10 rounded-lg p-2.5 text-left text-xs text-[#94a3b8] hover:text-white cursor-pointer transition flex justify-between items-center";
+                div.innerHTML = `<div class="truncate font-semibold monospace">${rec.name}</div><span class="text-[9px] text-[#475569] monospace ml-2 shrink-0">${rec.size_kb} KB</span>`;
+                div.onclick = () => {
+                    document.querySelectorAll('.file-row').forEach(r => { r.classList.remove('border-[var(--primary-solid)]', 'bg-white/5'); r.classList.add('border-white/5', 'bg-black/60'); });
+                    div.classList.add('border-[var(--primary-solid)]', 'bg-white/5'); div.classList.remove('border-white/5', 'bg-black/60');
+                    setActiveFile(rec); appendConsoleLog(`Selected: ${rec.name}`, 'info');
+                };
+                container.appendChild(div);
+            });
+        }
+
+        // Button matrix highlight function (now targets the floating widget)
+        function updateButtonHighlights(buttons, lt, rt) {
+            const panel = document.getElementById('button-matrix-panel');
+            if (!panel) return;
+            const BTN_MAP = [
+                { name: 'A',     mask: 0x1000 }, { name: 'B',     mask: 0x2000 }, { name: 'X',     mask: 0x4000 }, { name: 'Y',     mask: 0x8000 },
+                { name: 'D-UP',  mask: 0x0001 }, { name: 'D-DN',  mask: 0x0002 }, { name: 'D-LF',  mask: 0x0004 }, { name: 'D-RT',  mask: 0x0008 },
+                { name: 'START', mask: 0x0010 }, { name: 'BACK',  mask: 0x0020 }, { name: 'LS',    mask: 0x0040 }, { name: 'RS',    mask: 0x0080 },
+                { name: 'LB',    mask: 0x0100 }, { name: 'RB',    mask: 0x0200 }
+            ];
+            BTN_MAP.forEach(({ name, mask }) => {
+                const el = panel.querySelector(`[data-btn="${name}"]`);
+                if (el) el.classList.toggle('pressed', (buttons & mask) !== 0);
+            });
+            const ltPct = (lt || 0) / 255;
+            const rtPct = (rt || 0) / 255;
+            const ltGrp = panel.querySelector('[data-btn="LT"]');
+            const rtGrp = panel.querySelector('[data-btn="RT"]');
+            if (ltGrp) ltGrp.classList.toggle('pressed', ltPct > 0.04);
+            if (rtGrp) rtGrp.classList.toggle('pressed', rtPct > 0.04);
+            const ltBar = document.getElementById('lt-bar-matrix');
+            const rtBar = document.getElementById('rt-bar-matrix');
+            if (ltBar) ltBar.style.width = `${ltPct * 100}%`;
+            if (rtBar) rtBar.style.width = `${rtPct * 100}%`;
+        }
+
+        // Trail canvas
+        const trailCanvas = document.getElementById('scope-trail-canvas');
+        const trailCtx    = trailCanvas.getContext('2d');
+        let trails = [];
+        let _cachedThemeColor = '#8eb8be';
+        function _updateCachedThemeColor() { _cachedThemeColor = getComputedStyle(document.body).getPropertyValue('--primary-solid').trim() || '#8eb8be'; }
+
+        function toggleScopeMode() { appendConsoleLog('Scope always displays live controller data.', 'info'); }
+
+        const RENDER_INTERVAL = 1000 / 30;
+        let   _lastRenderTime = 0;
+        const TRAIL_MAX = 150;
+        function _masterRenderLoop(timestamp) {
+            requestAnimationFrame(_masterRenderLoop);
+            const elapsed = timestamp - _lastRenderTime;
+            if (elapsed < RENDER_INTERVAL) return;
+            _lastRenderTime = timestamp - (elapsed % RENDER_INTERVAL);
+            const clr = _cachedThemeColor;
+            if (trailCanvas.width !== trailCanvas.clientWidth || trailCanvas.height !== trailCanvas.clientHeight) {
+                trailCanvas.width  = trailCanvas.clientWidth; trailCanvas.height = trailCanvas.clientHeight;
+            }
+            trailCtx.clearRect(0, 0, trailCanvas.width, trailCanvas.height);
+            trails = trails.filter(t => t.life > 0);
+            if (trails.length > TRAIL_MAX) trails.splice(0, trails.length - TRAIL_MAX);
+            if (trails.length > 1) {
+                trailCtx.beginPath();
+                trailCtx.moveTo(trails[0].x, trails[0].y);
+                for (let i = 1; i < trails.length; i++) trailCtx.lineTo(trails[i].x, trails[i].y);
+                trailCtx.strokeStyle = clr; trailCtx.lineWidth = 2.5; trailCtx.stroke();
+            }
+            trails.forEach(t => t.life -= 0.036);
+            fpsFrameCount++;
+            if (timestamp > fpsLastTime + 1000) {
+                const fps = Math.round((fpsFrameCount * 1000) / (timestamp - fpsLastTime));
+                document.getElementById('fps-counter').innerText = `${fps} FPS / ${activePollingRate}Hz`;
+                fpsFrameCount = 0; fpsLastTime = timestamp;
+            }
+        }
+
+        function setPollingRate(hz) {
+            activePollingRate = hz;
+            document.querySelectorAll('.rate-btn').forEach(b => { b.classList.remove('bg-white/10','text-white','border','border-white/10'); b.classList.add('text-white/40'); });
+            const active = document.getElementById(`rate-${hz}`);
+            if (active) { active.classList.remove('text-white/40'); active.classList.add('bg-white/10','text-white','border','border-white/10'); }
+            appendConsoleLog(`Display polling: ${hz}Hz`, 'success');
+        }
+
+        let _parallaxPending = false;
+        let _parallaxX = 0, _parallaxY = 0;
+        function calculateParallax(e) {
+            const amt = 8;
+            _parallaxX = (window.innerWidth  / 2 - e.clientX) / (window.innerWidth  / 2) * amt;
+            _parallaxY = (window.innerHeight / 2 - e.clientY) / (window.innerHeight / 2) * amt;
+            if (!_parallaxPending) {
+                _parallaxPending = true;
+                requestAnimationFrame(() => {
+                    document.documentElement.style.setProperty('--parallax-x',     `${_parallaxX}px`);
+                    document.documentElement.style.setProperty('--parallax-y',     `${_parallaxY}px`);
+                    document.documentElement.style.setProperty('--parallax-mid-x', `${_parallaxX * 0.4}px`);
+                    document.documentElement.style.setProperty('--parallax-mid-y', `${_parallaxY * 0.4}px`);
+                    _parallaxPending = false;
+                });
+            }
+        }
+
+        // Theme system
+        const PRESET_THEMES = {
+            nvg: { r: 142, g: 184, b: 190, name: 'NVG White Phosphor' }, gpnvg: { r: 100, g: 161, b: 112, name: 'NVG Green Phosphor' },
+            blackout: { r: 148, g: 163, b: 184, name: 'Spectre Shadow Slate' }, redtiger: { r: 184, g: 66, b: 82, name: 'Infrared Crimson' },
+            bluetiger: { r: 79, g: 125, b: 144, name: 'Maritime Sonar Blue' }, coyotetan: { r: 203, g: 163, b: 111, name: 'Military FDE Coyote Tan' }
+        };
+        let currentThemeColor = { h: 187, s: 27, l: 65 };
+        function rgbToHex(r,g,b) { const toHex=n=>(n.toString(16).length===1?'0'+n:n.toString(16)); return toHex(r)+toHex(g)+toHex(b); }
+        function hslToRgb(h,s,l) { s/=100;l/=100; const k=n=>(n+h/30)%12, a=s*Math.min(l,1-l), f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1))); return {r:Math.round(f(0)*255),g:Math.round(f(8)*255),b:Math.round(f(4)*255)}; }
+        function rgbToHslDegrees(r,g,b) { const hsl = rgbToHsl(r,g,b); return {h:Math.round(hsl.h*360),s:Math.round(hsl.s*100),l:Math.round(hsl.l*100)}; }
+        function hexToRgb(hex) { hex=hex.replace(/^#/,'').toLowerCase(); if(hex.length!==6)return null; const r=parseInt(hex.substring(0,2),16),g=parseInt(hex.substring(2,4),16),b=parseInt(hex.substring(4,6),16); if(isNaN(r)||isNaN(g)||isNaN(b))return null; return {r,g,b}; }
+        function rgbToHsl(r,g,b) { r/=255;g/=255;b/=255; const max=Math.max(r,g,b),min=Math.min(r,g,b); let h,s,l=(max+min)/2; if(max===min) h=s=0; else { const d=max-min; s=l>0.5?d/(2-max-min):d/(max+min); switch(max){case r:h=(g-b)/d+(g<b?6:0);break;case g:h=(b-r)/d+2;break;case b:h=(r-g)/d+4;} h/=6; } return {h,s,l}; }
+        function generateThemeFromRGB(r,g,b) { const hex=rgbToHex(r,g,b), solid=`#${hex}`, glow=`rgba(${r},${g},${b},0.35)`, accent=`rgba(${r},${g},${b},0.05)`, darkR=Math.max(r-130,6),darkG=Math.max(g-130,10),darkB=Math.max(b-130,11), bg=`rgba(${darkR},${darkG},${darkB},0.95)`; return {solid,glow,accent,bg,r,g,b,hex}; }
+        function applyTheme(theme) {
+            document.documentElement.style.setProperty('--primary-solid', theme.solid);
+            document.documentElement.style.setProperty('--primary-glow', theme.glow);
+            document.documentElement.style.setProperty('--accent-glow', theme.accent);
+            document.documentElement.style.setProperty('--panel-bg', theme.bg);
+            _cachedThemeColor = theme.solid;
+            const activeTab = document.querySelector('.tab-btn.active');
+            if(activeTab){ activeTab.style.color='var(--primary-solid)'; activeTab.style.borderTopColor='var(--primary-solid)'; }
+            const preview = document.getElementById('color-preview'); if(preview) preview.style.backgroundColor = theme.solid;
+        }
+        function updateHSLValueLabels(h,s,l) { const hv=document.getElementById('hsl-h-val'),sv=document.getElementById('hsl-s-val'),lv=document.getElementById('hsl-l-val'); if(hv)hv.textContent=`${h}°`; if(sv)sv.textContent=`${s}%`; if(lv)lv.textContent=`${l}%`; }
+        function updateThemeFromHSL() {
+            const h=parseInt(document.getElementById('color-h').value), s=parseInt(document.getElementById('color-s').value), l=parseInt(document.getElementById('color-l').value);
+            currentThemeColor={h,s,l}; updateHSLValueLabels(h,s,l);
+            const {r,g,b}=hslToRgb(h,s,l), theme=generateThemeFromRGB(r,g,b);
+            document.getElementById('hex-input').value=theme.hex.toUpperCase(); applyTheme(theme); saveThemeToStorage(theme);
+            appendConsoleLog(`Theme: HSL(${h}°, ${s}%, ${l}%)`, 'success');
+        }
+        function updateThemeFromHex() {
+            const hexInput=document.getElementById('hex-input').value.trim(), rgb=hexToRgb(hexInput);
+            if(!rgb){ appendConsoleLog('Invalid hex color. Use 6 characters (e.g., 8eb8be)', 'warning'); return; }
+            const hsl=rgbToHslDegrees(rgb.r,rgb.g,rgb.b); currentThemeColor=hsl;
+            document.getElementById('color-h').value=hsl.h; document.getElementById('color-s').value=hsl.s; document.getElementById('color-l').value=hsl.l;
+            updateHSLValueLabels(hsl.h,hsl.s,hsl.l);
+            const theme=generateThemeFromRGB(rgb.r,rgb.g,rgb.b); applyTheme(theme); saveThemeToStorage(theme);
+            appendConsoleLog(`Theme: #${theme.hex.toUpperCase()}`, 'success');
+        }
+        function loadPreset(presetName) {
+            const preset=PRESET_THEMES[presetName]; if(!preset){ appendConsoleLog(`Preset "${presetName}" not found.`, 'warning'); return; }
+            const hsl=rgbToHslDegrees(preset.r,preset.g,preset.b); currentThemeColor=hsl;
+            document.getElementById('color-h').value=hsl.h; document.getElementById('color-s').value=hsl.s; document.getElementById('color-l').value=hsl.l;
+            updateHSLValueLabels(hsl.h,hsl.s,hsl.l);
+            const theme=generateThemeFromRGB(preset.r,preset.g,preset.b); document.getElementById('hex-input').value=theme.hex.toUpperCase();
+            applyTheme(theme); saveThemeToStorage(theme); toggleThemeMenu(); appendConsoleLog(`Preset: ${preset.name}`, 'success');
+        }
+        function toggleThemeMenu() { const menu=document.getElementById('theme-menu'), chevron=document.getElementById('theme-chevron'); if(!menu)return; const isHidden=menu.classList.contains('hidden'); if(isHidden){ menu.classList.remove('hidden'); if(chevron)chevron.textContent='▴'; renderCustomPresets(); } else { menu.classList.add('hidden'); if(chevron)chevron.textContent='▾'; } }
+        document.addEventListener('click', function(event) { const root=document.getElementById('theme-picker-root'), menu=document.getElementById('theme-menu'); if(menu&&root&&!root.contains(event.target)){ menu.classList.add('hidden'); const chevron=document.getElementById('theme-chevron'); if(chevron)chevron.textContent='▾'; } });
+        function saveThemeToStorage(theme) { localStorage.setItem('theme_color', JSON.stringify({r:theme.r,g:theme.g,b:theme.b,hex:theme.hex,hsl:currentThemeColor,timestamp:Date.now()})); }
+        function loadThemeFromStorage() {
+            const stored=localStorage.getItem('theme_color'); if(stored){ try{ const data=JSON.parse(stored); const hsl=data.hsl||rgbToHslDegrees(data.r,data.g,data.b); currentThemeColor=hsl;
+            document.getElementById('color-h').value=hsl.h; document.getElementById('color-s').value=hsl.s; document.getElementById('color-l').value=hsl.l;
+            updateHSLValueLabels(hsl.h,hsl.s,hsl.l); document.getElementById('hex-input').value=data.hex.toUpperCase();
+            const theme=generateThemeFromRGB(data.r,data.g,data.b); applyTheme(theme); appendConsoleLog(`Theme restored from storage: #${data.hex.toUpperCase()}`, 'info'); return; } catch(e){console.error(e);} } loadPreset('nvg');
+        }
+        function saveCustomPreset() {
+            const nameInput=document.getElementById('custom-preset-name'), name=nameInput?nameInput.value.trim():''; if(!name){ appendConsoleLog('Enter a name before saving.', 'warning'); return; }
+            const {r,g,b}=hslToRgb(currentThemeColor.h,currentThemeColor.s,currentThemeColor.l); let customPresets=JSON.parse(localStorage.getItem('custom_presets')||'{}');
+            customPresets[name]={r,g,b,name}; localStorage.setItem('custom_presets',JSON.stringify(customPresets)); if(nameInput)nameInput.value=''; renderCustomPresets(); appendConsoleLog(`Saved preset: "${name}"`, 'success');
+        }
+        function renderCustomPresets() {
+            const container=document.getElementById('custom-presets-list'); if(!container)return;
+            const customPresets=JSON.parse(localStorage.getItem('custom_presets')||'{}'); const keys=Object.keys(customPresets);
+            if(keys.length===0){ container.innerHTML='<div class="text-[10.5px] monospace text-white/20 px-[9px] py-[7px] italic">No custom presets saved.</div>'; return; }
+            container.innerHTML=keys.map(name=>{ const p=customPresets[name], hex=rgbToHex(p.r,p.g,p.b), safeName=name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+                return `<div class="flex items-center group rounded hover:bg-white/[0.03] transition"><button onclick="loadCustomPreset('${safeName}')" class="flex-1 text-left px-[9px] py-[7px] text-[10.5px] font-bold text-white/55 hover:text-white transition monospace flex items-center space-x-[9px] min-w-0"><div class="w-3 h-3 rounded-full flex-shrink-0" style="background-color:#${hex};"></div><span class="truncate">${name}</span></button><button onclick="deleteCustomPreset('${safeName}')" class="flex-shrink-0 px-[9px] py-[7px] text-[11.5px] text-white/20 hover:text-red-400 transition opacity-0 group-hover:opacity-100" title="Delete preset">✕</button></div>`; }).join('');
+        }
+        function loadCustomPreset(name) {
+            const customPresets=JSON.parse(localStorage.getItem('custom_presets')||'{}'); const preset=customPresets[name];
+            if(!preset){ appendConsoleLog(`Custom preset "${name}" not found.`, 'warning'); return; }
+            const hsl=rgbToHslDegrees(preset.r,preset.g,preset.b); currentThemeColor=hsl;
+            document.getElementById('color-h').value=hsl.h; document.getElementById('color-s').value=hsl.s; document.getElementById('color-l').value=hsl.l;
+            updateHSLValueLabels(hsl.h,hsl.s,hsl.l); const theme=generateThemeFromRGB(preset.r,preset.g,preset.b);
+            document.getElementById('hex-input').value=theme.hex.toUpperCase(); applyTheme(theme); saveThemeToStorage(theme); toggleThemeMenu();
+            appendConsoleLog(`Custom preset: "${name}"`, 'success');
+        }
+        function deleteCustomPreset(name) { let customPresets=JSON.parse(localStorage.getItem('custom_presets')||'{}'); delete customPresets[name]; localStorage.setItem('custom_presets',JSON.stringify(customPresets)); renderCustomPresets(); appendConsoleLog(`Deleted preset: "${name}"`, 'info'); }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(el => { el.className = "tab-btn px-6 py-[14px] text-[#64748b] font-semibold text-xs tracking-wider rounded-t-lg hover:text-white hover:bg-white/5 transition flex items-center space-x-2"; el.style.color=''; el.style.borderTopColor=''; });
+            document.getElementById(tabId).classList.remove('hidden');
+            const btn = document.getElementById(`btn-${tabId}`);
+            if(btn){ btn.className="tab-btn active px-6 py-[14px] bg-white/5 border-t-2 border-x border-white/10 font-semibold text-xs tracking-wider rounded-t-lg transition flex items-center space-x-2"; btn.style.color='var(--primary-solid)'; btn.style.borderTopColor='var(--primary-solid)'; btn.style.borderLeftColor='rgba(255,255,255,0.1)'; btn.style.borderRightColor='rgba(255,255,255,0.1)'; }
+            const jp=document.getElementById('joystick-panel');
+            if(jp){ jp.style.display=(tabId==='rec-tab')?'flex':'none'; if(tabId==='rec-tab'&&window._joystickWidgetApply)window._joystickWidgetApply(); }
+            const bmp=document.getElementById('button-matrix-panel');
+            if(bmp){ bmp.style.display=(tabId==='rec-tab')?'flex':'none'; if(tabId==='rec-tab'&&window._buttonMatrixWidgetApply)window._buttonMatrixWidgetApply(); }
+        }
+
+        function appendConsoleLog(text, type='info') {
+            const logsContainer=document.getElementById('logs-screen'); const time=new Date().toLocaleTimeString('en-US',{hour12:false});
+            const colors={info:'text-[#3b82f6]', success:'text-[var(--primary-solid)]', warning:'text-amber-500', error:'text-red-500'};
+            const color=colors[type]||colors.info; const p=document.createElement('div'); p.className='leading-relaxed border-b border-white/5 pb-1.5';
+            p.innerHTML=`<span class="text-white/20 mr-2">[${time}]</span><span class="${color} font-bold">${text}</span>`;
+            logsContainer.appendChild(p); logsContainer.scrollTop=logsContainer.scrollHeight;
+        }
+        function clearConsoleLogs() { document.getElementById('logs-screen').innerHTML=''; }
+
+        window.onload = async function() {
+            _updateCachedThemeColor();
+            requestAnimationFrame(_masterRenderLoop);
+            setPollingRate(250);
+            loadThemeFromStorage();
+            switchTab('rec-tab');
+            await syncLoopSettings();
+            await refreshRecordings();
+            const status = await eel.get_status()();
+            appendConsoleLog('Subsystems bound to controller endpoints.', 'info');
+            if(status.hidhide) appendConsoleLog('HidHide driver detected.', 'success');
+            appendConsoleLog(`Recording directory: ${status.recording_dir}`, 'info');
+        };
+
+        // =====================================================================
+        // FLOATING JOYSTICK WIDGET
+        // =====================================================================
+        (function initJoystickWidget() {
+            const panel   = document.getElementById('joystick-panel');
+            const handle  = document.getElementById('joystick-drag-handle');
+            const circle  = document.getElementById('joystick-container');
+            const STORE_KEY = 'joystick_widget_state_v2';
+            const CHROME_H = 88;
+            const MIN_W = 160, MAX_W = 640;
+            const MIN_H = 160, MAX_H = 720;
+            const DEFAULT = { x: 16, y: 80, w: 280, h: 330 };
+            let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (_) {}
+            let px = saved?.x ?? DEFAULT.x, py = saved?.y ?? DEFAULT.y, pw = saved?.w ?? DEFAULT.w, ph = saved?.h ?? DEFAULT.h;
+            function _scaleCircle() {
+                const availW = pw - 32, availH = ph - CHROME_H, d = Math.max(40, Math.min(availW, availH));
+                circle.style.width = d + 'px'; circle.style.height = d + 'px';
+                const nodeSize = Math.round(d * 0.096), glowSize = Math.round(d * 0.23);
+                panel.style.setProperty('--js-node-size', nodeSize + 'px'); panel.style.setProperty('--js-glow-size', glowSize + 'px');
+                const dot = circle.querySelector('#joystick-node > div'); if (dot) { const ds = Math.round(nodeSize * 0.4); dot.style.width = ds + 'px'; dot.style.height = ds + 'px'; }
+                const coords = document.getElementById('coords-display'); if (coords) { const fs = Math.max(9, Math.min(14, Math.round(9 + (d - 128) * 0.013))); coords.style.fontSize = fs + 'px'; }
+            }
+            function applyGeometry(save = false) {
+                const appRect = panel.parentElement.getBoundingClientRect();
+                px = Math.max(0, Math.min(px, appRect.width - 40)); py = Math.max(0, Math.min(py, appRect.height - 40));
+                pw = Math.max(MIN_W, Math.min(MAX_W, pw)); ph = Math.max(MIN_H, Math.min(MAX_H, ph));
+                panel.style.left = px + 'px'; panel.style.top = py + 'px'; panel.style.width = pw + 'px'; panel.style.height = ph + 'px';
+                _scaleCircle(); if (save) _persist();
+            }
+            function _persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify({ x: px, y: py, w: pw, h: ph })); } catch (_) {} }
+            let dragging = false, dsx, dsy, dox, doy;
+            handle.addEventListener('mousedown', (e) => { if (e.target.closest('span[onclick], button')) return; dragging = true; dsx = e.clientX; dsy = e.clientY; dox = px; doy = py; panel.style.transition = 'none'; e.preventDefault(); });
+            let resizing = false, resizeDir = '', rsx, rsy, rox, roy, row, roh;
+            panel.querySelectorAll('.js-rh').forEach(el => { el.addEventListener('mousedown', (e) => { resizing = true; resizeDir = el.dataset.dir; rsx = e.clientX; rsy = e.clientY; rox = px; roy = py; row = pw; roh = ph; panel.style.transition = 'none'; e.preventDefault(); e.stopPropagation(); }); });
+            document.addEventListener('mousemove', (e) => {
+                if (dragging) { px = dox + (e.clientX - dsx); py = doy + (e.clientY - dsy); applyGeometry(); }
+                if (resizing) { const dx = e.clientX - rsx, dy = e.clientY - rsy, d = resizeDir; if (d.includes('e')) pw = Math.max(MIN_W, Math.min(MAX_W, row + dx)); if (d.includes('w')) { const nw = Math.max(MIN_W, Math.min(MAX_W, row - dx)); px = rox + (row - nw); pw = nw; } if (d.includes('s')) ph = Math.max(MIN_H, Math.min(MAX_H, roh + dy)); if (d.includes('n')) { const nh = Math.max(MIN_H, Math.min(MAX_H, roh - dy)); py = roy + (roh - nh); ph = nh; } applyGeometry(); }
+            });
+            document.addEventListener('mouseup', () => { if (dragging || resizing) _persist(); dragging = false; resizing = false; });
+            panel.addEventListener('wheel', (e) => { e.preventDefault(); const step = -Math.sign(e.deltaY) * 16; const ratio = ph / pw; const nw = Math.max(MIN_W, Math.min(MAX_W, pw + step)); const nh = Math.max(MIN_H, Math.min(MAX_H, nw * ratio)); pw = nw; ph = nh; applyGeometry(true); }, { passive: false });
+            handle.addEventListener('dblclick', (e) => { if (e.target.closest('span[onclick], button')) return; px = DEFAULT.x; py = DEFAULT.y; pw = DEFAULT.w; ph = DEFAULT.h; panel.style.transition = 'left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease'; applyGeometry(true); setTimeout(() => { panel.style.transition = 'none'; }, 280); });
+            applyGeometry(); window.addEventListener('resize', () => applyGeometry(true));
+            window._joystickWidgetApply = applyGeometry;
+        })();
+
+        // =====================================================================
+        // FLOATING BUTTON MATRIX WIDGET
+        // =====================================================================
+        (function initButtonMatrixWidget() {
+            const panel   = document.getElementById('button-matrix-panel');
+            const handle  = document.getElementById('button-matrix-drag-handle');
+            const STORE_KEY = 'button_matrix_widget_state_v2';
+            const MIN_W = 160, MAX_W = 640;
+            const MIN_H = 160, MAX_H = 720;
+            const DEFAULT = { x: 300, y: 100, w: 340, h: 380 };
+            let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (_) {}
+            let px = saved?.x ?? DEFAULT.x, py = saved?.y ?? DEFAULT.y, pw = saved?.w ?? DEFAULT.w, ph = saved?.h ?? DEFAULT.h;
+            function applyGeometry(save = false) {
+                const appRect = panel.parentElement.getBoundingClientRect();
+                px = Math.max(0, Math.min(px, appRect.width - 40)); py = Math.max(0, Math.min(py, appRect.height - 40));
+                pw = Math.max(MIN_W, Math.min(MAX_W, pw)); ph = Math.max(MIN_H, Math.min(MAX_H, ph));
+                panel.style.left = px + 'px'; panel.style.top = py + 'px'; panel.style.width = pw + 'px'; panel.style.height = ph + 'px';
+                if (save) _persist();
+            }
+            function _persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify({ x: px, y: py, w: pw, h: ph })); } catch (_) {} }
+            let dragging = false, dsx, dsy, dox, doy;
+            handle.addEventListener('mousedown', (e) => { if (e.target.closest('span[onclick], button')) return; dragging = true; dsx = e.clientX; dsy = e.clientY; dox = px; doy = py; panel.style.transition = 'none'; e.preventDefault(); });
+            let resizing = false, resizeDir = '', rsx, rsy, rox, roy, row, roh;
+            panel.querySelectorAll('.js-rh').forEach(el => { el.addEventListener('mousedown', (e) => { resizing = true; resizeDir = el.dataset.dir; rsx = e.clientX; rsy = e.clientY; rox = px; roy = py; row = pw; roh = ph; panel.style.transition = 'none'; e.preventDefault(); e.stopPropagation(); }); });
+            document.addEventListener('mousemove', (e) => {
+                if (dragging) { px = dox + (e.clientX - dsx); py = doy + (e.clientY - dsy); applyGeometry(); }
+                if (resizing) { const dx = e.clientX - rsx, dy = e.clientY - rsy, d = resizeDir; if (d.includes('e')) pw = Math.max(MIN_W, Math.min(MAX_W, row + dx)); if (d.includes('w')) { const nw = Math.max(MIN_W, Math.min(MAX_W, row - dx)); px = rox + (row - nw); pw = nw; } if (d.includes('s')) ph = Math.max(MIN_H, Math.min(MAX_H, roh + dy)); if (d.includes('n')) { const nh = Math.max(MIN_H, Math.min(MAX_H, roh - dy)); py = roy + (roh - nh); ph = nh; } applyGeometry(); }
+            });
+            document.addEventListener('mouseup', () => { if (dragging || resizing) _persist(); dragging = false; resizing = false; });
+            panel.addEventListener('wheel', (e) => { e.preventDefault(); const step = -Math.sign(e.deltaY) * 16; const ratio = ph / pw; const nw = Math.max(MIN_W, Math.min(MAX_W, pw + step)); const nh = Math.max(MIN_H, Math.min(MAX_H, nw * ratio)); pw = nw; ph = nh; applyGeometry(true); }, { passive: false });
+            handle.addEventListener('dblclick', (e) => { if (e.target.closest('span[onclick], button')) return; px = DEFAULT.x; py = DEFAULT.y; pw = DEFAULT.w; ph = DEFAULT.h; panel.style.transition = 'left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease'; applyGeometry(true); setTimeout(() => { panel.style.transition = 'none'; }, 280); });
+            applyGeometry(); window.addEventListener('resize', () => applyGeometry(true));
+            window._buttonMatrixWidgetApply = applyGeometry;
+        })();
+
+
+        (function () {
+  function makeDraggable(el) {
+    if (el._dragAttached) return;
+    el._dragAttached = true;
+
+    // Reparent to body so w-0 parent can't clip it
+    document.body.appendChild(el);
+
+    const savedX = localStorage.getItem('badgePosX');
+    const savedY = localStorage.getItem('badgePosY');
+    const startLeft = savedX !== null ? parseFloat(savedX) : window.innerWidth - 160;
+    const startTop  = savedY !== null ? parseFloat(savedY) : 16;
+
+    el.style.position  = 'fixed';
+    el.style.left      = startLeft + 'px';
+    el.style.top       = startTop  + 'px';
+    el.style.margin    = '0';
+    el.style.zIndex    = '9000';
+    el.style.transform = '';
+    el.classList.remove('mt-20', '-ml-3');
+
+    let startMouseX = 0, startMouseY = 0, startElX = 0, startElY = 0;
+
+    el.style.cursor      = 'grab';
+    el.style.userSelect  = 'none';
+    el.style.touchAction = 'none';
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+      startMouseX = e.clientX;
+      startMouseY = e.clientY;
+      startElX = parseFloat(el.style.left) || 0;
+      startElY = parseFloat(el.style.top)  || 0;
+      el.style.cursor = 'grabbing';
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!el.hasPointerCapture(e.pointerId)) return;
+      el.style.left = (startElX + (e.clientX - startMouseX)) + 'px';
+      el.style.top  = (startElY + (e.clientY - startMouseY)) + 'px';
+    });
+
+    el.addEventListener('pointerup', (e) => {
+      if (!el.hasPointerCapture(e.pointerId)) return;
+      el.releasePointerCapture(e.pointerId);
+      el.style.cursor = 'grab';
+      localStorage.setItem('badgePosX', parseFloat(el.style.left));
+      localStorage.setItem('badgePosY', parseFloat(el.style.top));
+    });
+
+    el.addEventListener('pointercancel', (e) => {
+      if (el.hasPointerCapture(e.pointerId)) {
+        el.releasePointerCapture(e.pointerId);
+        el.style.cursor = 'grab';
+      }
+    });
+  }
+
+  const badge = document.getElementById('status-badge');
+  if (badge) makeDraggable(badge);
+
+  new MutationObserver(() => {
+    const el = document.getElementById('status-badge');
+    if (el) makeDraggable(el);
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+  
+</script>
+    </script>
+</body>
+</html>
